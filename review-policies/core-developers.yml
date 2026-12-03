@@ -1,181 +1,147 @@
+# Review policy for repositories that the Core Developers maintain.
+#
+# This policy extends `default.yml`. It replaces the `review` slot, so DevOps
+# approval alone does not approve a pull request. A Dependabot dependency update
+# uses the `bypass` slot, so it does not need a separate DevOps approval.
 policy:
-  approval:
+  approval_extends:
+    remote: python-discord/.github
+    path: review-policies/default.yml
+    ref: main
+
+  # Policy Bot does not inherit the disapproval policy from the parent policy.
+  disapproval:
+    options:
+      # Users disapprove and revoke disapproval only through GitHub reviews.
+      methods:
+        disapprove:
+          github_review: true
+        revoke:
+          github_review: true
+
+    # Any member of the python-discord organisation can leave a disapproving review.
+    requires:
+      organizations: ["python-discord"]
+
+slots:
+  review:
     - or:
+        # The "events" rule applies only when a pull request changes events files.
+        # In that case, the Events Lead or an Admin must also approve.
         - and:
             - core dev
             - staff
             - events
         - events
         - tag speedrun
-        - dependabot
         - core dev authored
-        - or:
-            - site content (staff)
-            - site content (admin)
-    - or:
-        - devops
-        - dependabot
-    - devops (manual)
-    - do not merge
+        - site content (staff)
+        - site content (admin)
+  bypass:
+    - dependabot
 
-  # Rules for disapproving
-  disapproval:
-    options:
-      # Both disapproving and approving should be handled through the GitHub UI
-      methods:
-        disapprove:
-          github_review: true
-
-        revoke:
-          github_review: true
-
-    # Any python-discord organisation member can leave a disapproving review
-    requires:
-      organizations: ["python-discord"]
+approval_defaults:
+  options:
+    ignore_update_merges: true
+    methods:
+      comments: []
+      github_review: true
 
 approval_rules:
   - name: core dev
-    description: One approval from a Python Discord Core Developer
+    description: One approval from a Core Developer
     requires:
       count: 1
       teams:
         - "python-discord/core-developers"
     options:
-      ignore_update_merges: true
       invalidate_on_push: true
-  - name: tag speedrun
-    description: A PR that only changes tags for the Python Discord Bot
-    requires:
-      count: 1
-      organizations: ["python-discord"]
-    options:
-      ignore_update_merges: true
-    if:
-      only_changed_files:
-        paths:
-          - "bot/resources/tags/.*"
-  - name: core dev authored
-    description: PRs authored by Core Developers only require 1 review from another Core Developer
-    requires:
-      count: 1
-      teams:
-        - "python-discord/core-developers"
-    options:
-      ignore_update_merges: true
-      invalidate_on_push: true
-    if:
-      only_has_contributors_in:
-        teams: ["python-discord/core-developers"]
-  - name: site content (staff)
-    description: A PR that only changes site content for the Python Discord Site (2 staff approvals)
+
+  - name: staff
+    description: Two approvals from members of the staff team
     requires:
       count: 2
       organizations: ["python-discord"]
     options:
-      ignore_update_merges: true
       allow_non_author_contributor: true
+
+  - name: tag speedrun
+    description: A pull request that changes only Python Discord Bot tags needs one staff approval
     if:
       only_changed_files:
-        paths:
-          - "pydis_site/apps/content/resources/.*"
-          - "pydis_site/apps/resources/resources/.*"
-          - "pydis_site/static/images/.*"
+        globs:
+          - "bot/resources/tags/**"
+    requires:
+      count: 1
+      organizations: ["python-discord"]
+
+  - name: core dev authored
+    description: A pull request with only Core Developer contributors needs one approval from another Core Developer
+    if:
+      only_has_contributors_in:
+        teams: ["python-discord/core-developers"]
+    requires:
+      count: 1
+      teams:
+        - "python-discord/core-developers"
+    options:
+      invalidate_on_push: true
+
+  - name: site content (staff)
+    description: A pull request that changes only Python Discord Site content needs two staff approvals
+    if:
+      only_changed_files:
+        globs: &site-content
+          - "pydis_site/apps/content/resources/**"
+          - "pydis_site/apps/resources/resources/**"
+          - "pydis_site/static/images/**"
+    requires:
+      count: 2
+      organizations: ["python-discord"]
+    options:
+      allow_non_author_contributor: true
+
   - name: site content (admin)
-    description: A PR that only changes site content for the Python Discord Site (1 admin approval)
+    description: A pull request that changes only Python Discord Site content needs one Admin approval
+    if:
+      only_changed_files:
+        globs: *site-content
     requires:
       count: 1
       teams:
         - "python-discord/admins"
-    options:
-      ignore_update_merges: true
+
+  - name: events
+    description: A pull request that changes only events files needs one approval from the Events Lead or an Admin
     if:
       only_changed_files:
-        paths:
-          - "pydis_site/apps/content/resources/.*"
-          - "pydis_site/apps/resources/resources/.*"
-          - "pydis_site/static/images/.*"
-  - name: staff
-    description: Two members of the staff team must leave an approval
-    requires:
-      count: 2
-      organizations: ["python-discord"]
-    options:
-      ignore_update_merges: true
-      allow_non_author_contributor: true
-  - name: devops
-    description: If CI or Dockerfiles are changed then the DevOps team must be requested for a review
-    requires:
-      count: 1
-      teams:
-        - "python-discord/devops"
-    if:
-      changed_files:
-        paths:
-          - '^\.github/'
-          - "Dockerfile"
-          - "deployment.yml"
-          - "deployment.yaml"
-          - ".pre-commit-config.yaml"
-          - "pyproject.toml"
-          - "docker-compose.yml"
-    options:
-      request_review:
-        enabled: true
-        mode: teams
-      ignore_update_merges: true
-  - name: devops (manual)
-    description: 'A manual request with the "review: needs devops" label'
-    requires:
-      count: 1
-      teams:
-        - "python-discord/devops"
-    if:
-      has_labels:
-        - "review: needs devops"
-    options:
-      request_review:
-        enabled: true
-        mode: teams
-      ignore_update_merges: true
-  - name: events
-    description: If events files are changed the Events Lead (or an Admin) must approve
+        globs:
+          - "pydis_site/static/images/events/**"
+          - "pydis_site/apps/events/**"
+          - "pydis_site/templates/events/**"
     requires:
       count: 1
       users:
         - "janine9vn"
       teams:
         - "python-discord/admins"
-    if:
-      only_changed_files:
-        paths:
-          - "^pydis_site/static/images/events/.*"
-          - "^pydis_site/apps/events/.*"
-          - "^pydis_site/templates/events/.*"
     options:
       request_review:
         enabled: true
         mode: teams
 
-      ignore_update_merges: true
   - name: dependabot
-    description: If this is a library version bump authored by dependabot
+    description: A Dependabot dependency update needs one approval from a Core Developer
+    if:
+      has_author_in:
+        users: ["dependabot[bot]"]
+      author_is_only_contributor: true
+      only_changed_files:
+        globs:
+          - "**/pyproject.toml"
+          - "**/poetry.lock"
+          - "**/uv.lock"
     requires:
       count: 1
       teams:
         - "python-discord/core-developers"
-    if:
-      only_changed_files:
-        paths:
-          - "pyproject.toml"
-          - "poetry.lock"
-          - "uv.lock"
-      has_author_in:
-        users: ["dependabot[bot]"]
-      author_is_only_contributor: true
-  - name: do not merge
-    description: "If the 'review: do not merge' tag is applied, merging is blocked"
-    requires:
-      count: 1
-      users: ["ghost"] # We need a rule that cannot complete
-    if:
-      has_labels: ["review: do not merge"]

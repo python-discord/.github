@@ -1,70 +1,118 @@
+# Default review policy for Python Discord repositories.
+#
+# Policy Bot uses this file for every repository that does not define
+# `.github/review-policy.yml`. The other policies in this directory extend this
+# file with `approval_extends` and change it through the slots below.
+#
+# Slots:
+#   review             Rules that approve a normal pull request.
+#                      Default: one approval from a Core Developer or DevOps member.
+#   additional-review  Rules that can approve a pull request instead of `review`.
+#                      Default: empty.
+#   bypass             Rules that approve the pull request on their own. They also
+#                      satisfy the automatic DevOps rule. Default: empty.
+#
+# A child policy can replace each slot. A child policy cannot refer to the rules in
+# this file, so it must define its own rules for each slot that it replaces.
+#
+# The "devops (manual)" and "do not merge" rules apply to all repositories.
+# No slot can remove them.
 policy:
   approval:
-  - core dev or devops
-  - devops
-  - devops (manual)
+    - or:
+        - slot:
+            name: bypass
+        - and:
+            - or:
+                - slot:
+                    name: review
+                - slot:
+                    name: additional-review
+            - devops
+    - devops (manual)
+    - do not merge
 
-  # Rules for disapproving
   disapproval:
     options:
-      # Both disapproving and approving should be handled through the GitHub UI
+      # Users disapprove and revoke disapproval only through GitHub reviews.
       methods:
         disapprove:
           github_review: true
-
         revoke:
           github_review: true
 
-    # Any python-discord organisation member can leave a disapproving review
+    # Any member of the python-discord organisation can leave a disapproving review.
     requires:
       organizations: ["python-discord"]
 
+slots:
+  review:
+    - core dev or devops
+
+approval_defaults:
+  options:
+    ignore_update_merges: true
+    # Users approve only through GitHub reviews. Without this setting, Policy Bot
+    # also accepts ":+1:" and "👍" comments as approval.
+    methods:
+      comments: []
+      github_review: true
 
 approval_rules:
-- name: core dev or devops
-  description: Approval by either a Core Dev or DevOps team member
-  requires:
-    count: 1
-    teams:
-    - "python-discord/core-developers"
-    - "python-discord/devops"
-  options:
-    ignore_update_merges: true
-    allow_non_author_contributor: true
-- name: devops
-  description: If CI or Dockerfiles are changed then the DevOps team must be requested for a review
-  requires:
-    count: 1
-    teams:
-    - "python-discord/devops"
-  if:
-    changed_files:
-      paths:
-        - '^\.github/'
-        - "Dockerfile"
-        - "deployment.yml"
-        - "deployment.yaml"
-        - ".pre-commit-config.yaml"
-        - "pyproject.toml"
-        - "docker-compose.yml"
-  options:
-    request_review:
-      enabled: true
-      mode: teams
-    ignore_update_merges: true
-    allow_non_author_contributor: true
-- name: devops (manual)
-  description: 'A manual request with the "review: needs devops" label'
-  requires:
-    count: 1
-    teams:
-    - "python-discord/devops"
-  if:
-    has_labels:
-      - "review: needs devops"
-  options:
-    request_review:
-      enabled: true
-      mode: teams
-    ignore_update_merges: true
-    allow_non_author_contributor: true
+  - name: core dev or devops
+    description: One approval from a Core Developer or a DevOps team member
+    requires:
+      count: 1
+      teams:
+        - "python-discord/core-developers"
+        - "python-discord/devops"
+    options:
+      allow_non_author_contributor: true
+
+  - name: devops
+    description: A change to CI, container or deployment files needs one approval from DevOps
+    if:
+      changed_files:
+        globs:
+          - ".github/**"
+          - "**/*Dockerfile*"
+          - "**/deployment.{yml,yaml}"
+          - "**/docker-compose.{yml,yaml}"
+          - "**/.pre-commit-config.yaml"
+          - "**/pyproject.toml"
+    requires:
+      count: 1
+      teams:
+        - "python-discord/devops"
+    options:
+      allow_non_author_contributor: true
+      request_review:
+        enabled: true
+        mode: teams
+
+  - name: devops (manual)
+    description: 'The "review: needs devops" label requests one approval from DevOps'
+    if:
+      labels:
+        has_any: ["review: needs devops"]
+    requires:
+      count: 1
+      teams:
+        - "python-discord/devops"
+    options:
+      allow_non_author_contributor: true
+      request_review:
+        enabled: true
+        mode: teams
+
+  - name: do not merge
+    description: 'Remove the "review: do not merge" label to allow a merge'
+    if:
+      labels:
+        has_any: ["review: do not merge"]
+    requires:
+      # This condition is always false while the predicate above is true, so the
+      # rule stays pending until a user removes the label.
+      conditions:
+        labels:
+          has_none: ["review: do not merge"]

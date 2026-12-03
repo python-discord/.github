@@ -1,84 +1,47 @@
+# Review policy for Events team repositories.
+#
+# This policy extends `default.yml`. An Events team member can approve a pull
+# request instead of a Core Developer or DevOps member.
 policy:
-  approval:
-  - or:
-    - core devs or devops
-    - events
-  - devops
-  - devops (manual)
+  approval_extends:
+    remote: python-discord/.github
+    path: review-policies/default.yml
+    ref: main
 
-  # Rules for disapproving
+  # Policy Bot does not inherit the disapproval policy from the parent policy.
   disapproval:
     options:
-      # Both disapproving and approving should be handled through the GitHub UI
+      # Users disapprove and revoke disapproval only through GitHub reviews.
       methods:
         disapprove:
           github_review: true
-
         revoke:
           github_review: true
 
-    # Any python-discord organisation member can leave a disapproving review
+    # Any member of the python-discord organisation can leave a disapproving review.
     requires:
       organizations: ["python-discord"]
 
+slots:
+  additional-review:
+    - events
+
+approval_defaults:
+  options:
+    ignore_update_merges: true
+    methods:
+      comments: []
+      github_review: true
 
 approval_rules:
-- name: core devs or devops
-  description: Approval by either a Core Dev or a DevOps team member
-  requires:
-    count: 1
-    teams:
-    - "python-discord/core-developers"
-    - "python-discord/devops"
-  options:
-    ignore_update_merges: true
-    allow_non_author_contributor: true
-- name: events
-  description: Approval by a member of the Events Team
-  requires:
-    count: 1
-    teams:
-    - "python-discord/events"
-  options:
-    ignore_update_merges: true
-    allow_non_author_contributor: true
-    request_review:
-      enabled: true
-      mode: teams
-- name: devops
-  description: If CI or Dockerfiles are changed then the DevOps team must be requested for a review
-  requires:
-    count: 1
-    teams:
-    - "python-discord/devops"
-  if:
-    changed_files:
-      paths:
-        - '^\.github/'
-        - "Dockerfile"
-        - "deployment.yml"
-        - "deployment.yaml"
-        - ".pre-commit-config.yaml"
-        - "pyproject.toml"
-        - "docker-compose.yml"
-  options:
-    request_review:
-      enabled: true
-      mode: teams
-    ignore_update_merges: true
-    allow_non_author_contributor: true
-- name: devops (manual)
-  description: 'A manual request with the "review: needs devops" label'
-  requires:
-    count: 1
-    teams:
-    - "python-discord/devops"
-  if:
-    has_labels:
-      - "review: needs devops"
-  options:
-    request_review:
-      enabled: true
-      mode: teams
-    ignore_update_merges: true
-    allow_non_author_contributor: true
+  - name: events
+    description: One approval from a member of the Events team
+    requires:
+      count: 1
+      teams:
+        - "python-discord/events"
+    options:
+      allow_non_author_contributor: true
+      request_review:
+        enabled: true
+        mode: teams

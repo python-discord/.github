@@ -1,61 +1,55 @@
+# Review policy for the forms repositories.
+#
+# This policy extends `default.yml`. A Core Developer or a Forms team member
+# must approve a pull request. DevOps approval alone is not sufficient.
 policy:
-  approval:
-  - or:
-    - forms team
-    - core dev team
-  - devops
+  approval_extends:
+    remote: python-discord/.github
+    path: review-policies/default.yml
+    ref: main
 
-  # Rules for disapproving
+  # Policy Bot does not inherit the disapproval policy from the parent policy.
   disapproval:
     options:
-      # Both disapproving and approving should be handled through the GitHub UI
+      # Users disapprove and revoke disapproval only through GitHub reviews.
       methods:
         disapprove:
           github_review: true
-
         revoke:
           github_review: true
 
-    # Any python-discord organisation member can leave a disapproving review
+    # Any member of the python-discord organisation can leave a disapproving review.
     requires:
       organizations: ["python-discord"]
 
+slots:
+  review:
+    - core dev
+  additional-review:
+    - forms team
+
+approval_defaults:
+  options:
+    ignore_update_merges: true
+    methods:
+      comments: []
+      github_review: true
 
 approval_rules:
-- name: forms team
-  description: A member of the forms team must leave an approving review
-  requires:
-    count: 1
-    teams:
-    - "python-discord/forms"
-  options:
-    ignore_update_merges: true
-    
-    request_review:
-      enabled: true
-      mode: team
-- name: core dev team
-  description: A member of the core developer must leave an approving review
-  requires:
-    count: 1
-    teams:
-    - "python-discord/core-developers"
-  options:
-    ignore_update_merges: true
-- name: devops
-  description: If CI or Dockerfile are touched then the DevOps team must leave an approving review
-  requires:
-    count: 1
-    teams:
-    - "python-discord/devops"
-  if:
-    changed_files:
-      paths:
-        - '^\.github/'
-        - "Dockerfile"
-  options:
-    request_review:
-      enabled: true
-      mode: team
-      
-    ignore_update_merges: true
+  - name: core dev
+    description: One approval from a Core Developer
+    requires:
+      count: 1
+      teams:
+        - "python-discord/core-developers"
+
+  - name: forms team
+    description: One approval from a member of the Forms team
+    requires:
+      count: 1
+      teams:
+        - "python-discord/forms"
+    options:
+      request_review:
+        enabled: true
+        mode: teams

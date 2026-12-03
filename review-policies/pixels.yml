@@ -1,83 +1,76 @@
+# Review policy for the Pixels repositories.
+#
+# This policy extends `default.yml`. The Pixels Lead can approve a pull request
+# instead of a Core Developer or DevOps member. A DevOps member can also approve
+# their own pull request with a comment. See the "devops self-approval" rule.
 policy:
-  approval:
-  - or:
-    - core dev or devops
-    - pixels lead
-  - devops
-  - devops (manual)
+  approval_extends:
+    remote: python-discord/.github
+    path: review-policies/default.yml
+    ref: main
 
-  # Rules for disapproving
+  # Policy Bot does not inherit the disapproval policy from the parent policy.
   disapproval:
     options:
-      # Both disapproving and approving should be handled through the GitHub UI
+      # Users disapprove and revoke disapproval only through GitHub reviews.
       methods:
         disapprove:
           github_review: true
-
         revoke:
           github_review: true
 
-    # Any python-discord organisation member can leave a disapproving review
+    # Any member of the python-discord organisation can leave a disapproving review.
     requires:
       organizations: ["python-discord"]
 
+slots:
+  additional-review:
+    - pixels lead
+  bypass:
+    - devops self-approval
+
+approval_defaults:
+  options:
+    ignore_update_merges: true
+    methods:
+      comments: []
+      github_review: true
 
 approval_rules:
-- name: core dev or devops
-  description: Approval by either a Core Dev or DevOps team member
-  requires:
-    count: 1
-    teams:
-    - "python-discord/core-developers"
-    - "python-discord/devops"
-  options:
-    ignore_update_merges: true
-    allow_non_author_contributor: true
-- name: pixels lead
-  description: Approval by the Pixels Lead
-  requires:
-    count: 1
-    teams:
-    - "python-discord/pixels-lead"
-  options:
-    ignore_update_merges: true
-    request_review:
-      enabled: true
-      mode: teams
-- name: devops
-  description: If CI or Dockerfiles are changed then the DevOps team must be requested for a review
-  requires:
-    count: 1
-    teams:
-    - "python-discord/devops"
-  if:
-    changed_files:
-      paths:
-        - '^\.github/'
-        - "Dockerfile"
-        - "deployment.yml"
-        - "deployment.yaml"
-        - ".pre-commit-config.yaml"
-        - "pyproject.toml"
-        - "docker-compose.yml"
-  options:
-    request_review:
-      enabled: true
-      mode: teams
-    ignore_update_merges: true
-    allow_non_author_contributor: true
-- name: devops (manual)
-  description: 'A manual request with the "review: needs devops" label'
-  requires:
-    count: 1
-    teams:
-    - "python-discord/devops"
-  if:
-    has_labels:
-      - "review: needs devops"
-  options:
-    request_review:
-      enabled: true
-      mode: teams
-    ignore_update_merges: true
-    allow_non_author_contributor: true
+  - name: pixels lead
+    description: One approval from the Pixels Lead
+    requires:
+      count: 1
+      teams:
+        - "python-discord/pixels-lead"
+    options:
+      request_review:
+        enabled: true
+        mode: teams
+
+  # GitHub does not let an author approve their own pull request, so this rule
+  # accepts a comment instead of a review. The rule applies only when a DevOps
+  # member opens the pull request and DevOps members author all of the commits.
+  # Thus, the rule cannot approve code from a person outside DevOps.
+  - name: devops self-approval
+    description: 'A DevOps author can approve their own pull request. Comment "/self-approve" after the last push.'
+    if:
+      has_author_in:
+        teams: ["python-discord/devops"]
+      only_has_contributors_in:
+        teams: ["python-discord/devops"]
+    requires:
+      count: 1
+      teams:
+        - "python-discord/devops"
+    options:
+      allow_author: true
+      # A new push removes the approval, so the author must approve the final code.
+      invalidate_on_push: true
+      # An edit to an old comment cannot add an approval.
+      ignore_edited_comments: true
+      methods:
+        comments: []
+        comment_patterns:
+          - '^/self-approve\s*$'
+        github_review: false
